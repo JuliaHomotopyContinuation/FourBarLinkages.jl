@@ -1,6 +1,7 @@
 using Pkg; Pkg.activate(@__DIR__); Pkg.instantiate();
 
 using FourBarLinkages
+using GLMakie   # finestra interattiva; usa `using CairoMakie` per salvare solo gif
 
 # coupler points in isotropic coordinates
 coupler_points = [complex(0.8961867,-0.09802917),
@@ -14,16 +15,16 @@ coupler_points = [complex(0.8961867,-0.09802917),
         complex(1.3011834,  0.92153806)]
 
 # You can compute a generic solution and store it in a file with the following line:
-#       compute_generic_solutions(; filename=data/four_bar_start_solutions.jld2)
+#       compute_generic_solutions(; filename="data/four_bar_start_solutions.jld2")
 
-# compute four bar linkages for the couple points from the stored results
-fourbars = four_bars(coupler_points, "data/four_bar_start_solutions.jld2")
+# compute four bar linkages for the coupler points from the stored results
+fourbars = four_bars(coupler_points)
 
 # pick a fourbar
 F = fourbars[3]
 # let's animate this with Makie
-animate(F, coupler_points, show_axis=false)
+animate(F, coupler_points; show_axis=false)
 # create endless loop (interrupt to stop)
 animate(F, coupler_points; loop=true)
-# save animation and hide axis
+# save animation
 animate(F, coupler_points; filename="four-bar.gif", show_axis=true)
