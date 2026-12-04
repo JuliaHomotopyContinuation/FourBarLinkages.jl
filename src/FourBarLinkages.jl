@@ -112,7 +112,7 @@ end
 # We have the variable ordering x a y b x̂ â ŷ b̂
 # So we need to switch to y b x a ŷ b̂ x̂ â
 # GroupActions expects each action to return a tuple of solution vectors.
-symmetry(s) = ([s[3], s[4], s[1], s[2], s[7], s[8], s[5], s[6]; s[9:24]],)
+symmetry(s) = (vcat([s[3], s[4], s[1], s[2], s[7], s[8], s[5], s[6]], s[9:24]),)
 
 compute_generic_solutions(;kwargs...) = compute_generic_solutions(compute_start_pair()...;kwargs...)
 
