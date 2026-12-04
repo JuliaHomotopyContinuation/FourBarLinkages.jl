@@ -10,7 +10,6 @@ using Makie
 import Parameters: @unpack
 import JLD2, FileIO
 
-include("sp_homotopy.jl")
 
 struct FourBar
     A::ComplexF64
@@ -59,7 +58,11 @@ function equations()
     D1 = [(â*x-δ̂[i]*x)*γ[i]+(a*x̂-δ[i]*x̂)*γ̂[i]+(â-x̂)*δ[i]+(a-x)*δ̂[i]-δ[i]*δ̂[i] for i in 1:8]
     D2 = [(b̂*y-δ̂[i]*y)*γ[i]+(b*ŷ-δ[i]*ŷ)*γ̂[i]+(b̂-ŷ)*δ[i]+(b-y)*δ̂[i]-δ[i]*δ̂[i] for i in 1:8]
     D3 = [γ[i]*γ̂[i]+γ[i]+γ̂[i] for i in 1:8]
-    (F=[D1;D2;D3], xayb=[x, a, y, b, x̂, â, ŷ, b̂], γ=γ, γ̂=γ̂, δ=δ, δ̂=δ̂)
+    (F=[D1; D2; D3],
+     variables=vcat([x, a, y, b, x̂, â, ŷ, b̂], γ, γ̂),
+     parameters=vcat(δ, δ̂),
+     xayb=[x, a, y, b, x̂, â, ŷ, b̂],
+     γ=γ, γ̂=γ̂, δ=δ, δ̂=δ̂)
 end
 
 function compute_start_pair()
@@ -108,7 +111,8 @@ end
 # switch roles of (x,a) and (y,b)
 # We have the variable ordering x a y b x̂ â ŷ b̂
 # So we need to switch to y b x a ŷ b̂ x̂ â
-symmetry(s) = [[s[3],s[4],s[1],s[2],s[7],s[8],s[5],s[6]]; s[9:24]]
+# GroupActions expects each action to return a tuple of solution vectors.
+symmetry(s) = (vcat([s[3], s[4], s[1], s[2], s[7], s[8], s[5], s[6]], s[9:24]),)
 
 compute_generic_solutions(;kwargs...) = compute_generic_solutions(compute_start_pair()...;kwargs...)
 
@@ -116,15 +120,16 @@ jld2_file(filename) = endswith(filename, ".jld2") ? filename : filename * ".jld2
 function compute_generic_solutions(x₀, p₀; filename=nothing)
     eqs = equations()
     δ₀, δ̂₀ = p₀[1:8], p₀[9:16]
+    F = System(eqs.F; variables=eqs.variables, parameters=eqs.parameters)
     group_actions = GroupActions(symmetry, s -> roberts_cognates(s, δ₀, δ̂₀))
     @info "Computing all 1442 generic solutions..."
-    result = monodromy_solve(eqs.F, x₀, p₀;
-                parameters=[eqs.δ;eqs.δ̂],
+    result = monodromy_solve(F, x₀, p₀;
                 group_actions=group_actions,
                 target_solutions_count=1442,
                 equivalence_classes=true)
-    δ₀, δ̂₀ = result.parameters[1:8], result.parameters[9:16]
-    data = Dict(["δ₀" => δ₀, "δ̂₀" => δ̂₀, "solutions" => reduce(hcat, result.solutions)])
+    p = parameters(result)
+    δ₀, δ̂₀ = p[1:8], p[9:16]
+    data = Dict(["δ₀" => δ₀, "δ̂₀" => δ̂₀, "solutions" => reduce(hcat, solutions(result))])
     if filename !== nothing
         FileIO.save(jld2_file(filename), data)
     end
@@ -132,10 +137,11 @@ function compute_generic_solutions(x₀, p₀; filename=nothing)
 end
 
 function save_generic_solutions(result::MonodromyResult, filename::String)
-    δ₀, δ̂₀ = result.parameters[1:8], result.parameters[9:16]
+    p = parameters(result)
+    δ₀, δ̂₀ = p[1:8], p[9:16]
     FileIO.save(endswith(filename, ".jld2") ? filename : filename * ".jld2",
                 "δ₀", δ₀, "δ̂₀", δ̂₀,
-                "solutions", reduce(hcat, result.solutions))
+                "solutions", reduce(hcat, solutions(result)))
 end
 
 const GENERIC_SOLUTIONS_PATH = joinpath(@__DIR__, "..", "data", "four_bar_start_solutions.jld2")
@@ -150,10 +156,10 @@ function solve_instance(δ::Vector{ComplexF64}, filename::String=GENERIC_SOLUTIO
     δ̂ = conj.(δ)
     generic_sols, δ₀, δ̂₀ = load_generic_solutions(filename)
     start_sols = [view(generic_sols, 1:24, i) for i in 1:size(generic_sols,2)]
-    res = solve(eqs.F, start_sols;
-            parameters = [eqs.δ; eqs.δ̂],
-            start_parameters=[δ₀;δ̂₀],
-            target_parameters=[δ;δ̂], kwargs...)
+    F = System(eqs.F; variables=eqs.variables, parameters=eqs.parameters)
+    res = solve(F, start_sols;
+            start_parameters=[δ₀; δ̂₀],
+            target_parameters=[δ; δ̂], kwargs...)
 end
 
 is_conjugated_pair(u, v, tol) = abs(u - conj(v)) < tol
@@ -196,43 +202,65 @@ function loop_equations(F::FourBar)
      (ŷ-b̂)*θ-ŷ*μ-(τ̂-b̂)*μ*θ], vars
 end
 
-function trace_points(F::FourBar, λ₀, x₀; Δt = 1e-3, max_steps=20_000, accuracy=1e-8)
-    loop, (λ, _) = loop_equations(F)
-    ϕ = ϕ₀ = angle(λ₀)
-    angles = [(cis(ϕ₀), x₀[1], x₀[2])]
-    μ₀, θ₀ = angle(x₀[1]), angle(x₀[2])
-    tracker = coretracker(SPHomotopy(loop, λ), [randn(ComplexF64, 4)]; accuracy=accuracy)
-    HC.init!(tracker, x₀, cis(ϕ), cis(ϕ+Δt))
-    x = current_x(tracker)
-    y = copy(x)
-    for i in 2:max_steps
-        retcode = track!(tracker, y, cis(ϕ), cis(ϕ+Δt))
+function trace_points(F::FourBar, λ₀, x₀; Δt=1e-2, max_steps=20_000, accuracy=1e-8)
+    loop, (λ, μ, θ, τ, τ̂) = loop_equations(F)
+    # In HomotopyContinuation 2.x, Tracker is constructed for a fixed
+    # homotopy.  Each small arc of the parameter-space loop is therefore
+    # represented by a parameter homotopy from λ_start to λ_end.
+    loop_system = HC.fixed(
+        System(loop; variables=[μ, θ, τ, τ̂], parameters=[λ]);
+        compile=false,
+    )
 
-        if retcode != HC.CoreTrackerStatus.success
-            @warn "PathTracker failed with $retcode"
+    ϕ = ϕ₀ = angle(λ₀)
+    y = ComplexF64.(x₀)
+    angles = [(cis(ϕ₀), y[1], y[2])]
+
+    track_arc(y₀, ϕ_start, ϕ_end) = begin
+        H = HC.parameter_homotopy(
+            loop_system;
+            start_parameters=[cis(ϕ_start)],
+            target_parameters=[cis(ϕ_end)],
+        )
+        result = HC.track(HC.Tracker(H), y₀)
+        if !HC.is_success(result) || !isfinite(result.accuracy) || result.accuracy > accuracy
+            return nothing
+        end
+        ComplexF64.(HC.solution(result))
+    end
+
+    for _ in 2:max_steps
+        candidate = track_arc(y, ϕ, ϕ + Δt)
+        if candidate === nothing
+            @warn "Path tracking failed while tracing the four-bar linkage at angle $ϕ."
             break
         end
 
-        if is_valid_loop_solution(x)
+        if is_valid_loop_solution(candidate)
             ϕ += Δt
-            push!(angles, (cis(ϕ), x[1], x[2]))
-            y .= current_x(tracker)
+            y .= candidate
+            push!(angles, (cis(ϕ), y[1], y[2]))
         else
-            # jump to different branch
+            # A branch may cease to satisfy the physical constraints.  Find
+            # the other solutions at the current parameter and switch branch.
             branch_solutions = solutions(solve([subs(f, λ => cis(ϕ)) for f in loop]))
-            y .= branch_solutions[last(findmax(norm.([s - y for s in branch_solutions])))]
+            isempty(branch_solutions) && break
+            distances = norm.([s - y for s in branch_solutions])
+            y .= branch_solutions[argmax(distances)]
             Δt = -Δt
             push!(angles, (cis(ϕ), y[1], y[2]))
         end
+
         if ϕ > π
             ϕ -= 2π
         elseif ϕ < -π
             ϕ += 2π
         end
-        if abs(ϕ - ϕ₀) < 0.5Δt &&
+
+        if abs(ϕ - ϕ₀) < 0.5abs(Δt) &&
            abs(x₀[1] - y[1]) < 1e-3 &&
            abs(x₀[2] - y[2]) < 1e-3
-                break
+            break
         end
     end
     angles
@@ -331,12 +359,12 @@ function static!(scene, F::FourBar, coupler_points; markersize=1.0)
 end
 
 
-function animate(F::FourBar, coupler_points; Δt=1e-3, kwargs...)
+function animate(F::FourBar, coupler_points; Δt=1e-2, kwargs...)
     angles = configurations(F, coupler_points; Δt=Δt)
-    Makie.animate(F, angles, coupler_points; kwargs...)
+    animate(F, angles, coupler_points; kwargs...)
 end
 function animate(F::FourBar, angles::Vector{<:Vector}, coupler_points::Vector{ComplexF64}; kwargs...)
-    Makie.animate(F, angles..., coupler_points; kwargs...)
+    animate(F, angles..., coupler_points; kwargs...)
 end
 function animate(F::FourBar,
         angles::Vector{NTuple{3,ComplexF64}},
@@ -383,7 +411,7 @@ function animate(F::FourBar,
         for _ in 1:nloops
             for k in 0:N
                 push!(source, round(Int, itp(k/N)))
-                sleep(1/24)
+                sleep(1/fps)
             end
             loop_closed_ref[] = true
         end
@@ -465,7 +493,7 @@ function interpolate_curve(pos)
     itp
 end
 
-function add_mechanism!(scene, positions; color=:CADETBLUE, markersize=1.0, show_axis=show_axis)
+function add_mechanism!(scene, positions; color=:CADETBLUE, markersize=1.0, show_axis=true)
     loop_closed = Ref(false)
     source = Node(1)
     P = map(pos -> pos.P, positions)

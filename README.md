@@ -1,5 +1,20 @@
 # FourBarLinkages
 
+Four-bar linkage synthesis using [HomotopyContinuation.jl](https://github.com/JuliaHomotopyContinuation/HomotopyContinuation.jl).
+
+This branch updates the package to the HomotopyContinuation.jl 2.x API. The old
+machine-generated `Manifest.toml` is intentionally not committed: package
+consumers should resolve dependencies for their own Julia installation.
+
+## Installation
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/DanielMorera23/FourBarLinkages.jl")
+```
+
+## Usage
+
 ```julia
 using FourBarLinkages
 
@@ -18,7 +33,7 @@ coupler_points = [complex(0.8961867,-0.09802917),
 #       compute_generic_solutions(; filename=data/four_bar_start_solutions.jld2)
 
 # compute four bar linkages for the couple points from the stored results
-fourbars = four_bars(coupler_point)
+fourbars = four_bars(coupler_points)
 
 # pick a fourbar
 F = fourbars[3]
@@ -28,4 +43,4 @@ animate(F, coupler_points)
 animate(F, coupler_points; loop=true)
 # save animation and hide axis
 animate(F, coupler_points; filename="four-bar.gif", show_axis=true)
-```
+```\n\n
