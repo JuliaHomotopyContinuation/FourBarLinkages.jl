@@ -1,3 +1,4 @@
+
 using Test
 using FourBarLinkages
 using HomotopyContinuation
@@ -32,4 +33,16 @@ end
     @test isdefined(HomotopyContinuation, :GroupActions)
     @test isdefined(HomotopyContinuation, :solutions)
     @test isdefined(HomotopyContinuation, :parameters)
+end
+
+@testset "Generic solutions loading" begin
+    data = FourBarLinkages.load_generic_solutions()
+
+    @test hasproperty(data, :solutions)
+    @test hasproperty(data, :δ₀)
+    @test hasproperty(data, :δ̂₀)
+
+    @test size(data.solutions, 1) == 24
+    @test length(data.δ₀) == 8
+    @test length(data.δ̂₀) == 8
 end
