@@ -58,9 +58,9 @@ function equations()
     D1 = [(â*x-δ̂[i]*x)*γ[i]+(a*x̂-δ[i]*x̂)*γ̂[i]+(â-x̂)*δ[i]+(a-x)*δ̂[i]-δ[i]*δ̂[i] for i in 1:8]
     D2 = [(b̂*y-δ̂[i]*y)*γ[i]+(b*ŷ-δ[i]*ŷ)*γ̂[i]+(b̂-ŷ)*δ[i]+(b-y)*δ̂[i]-δ[i]*δ̂[i] for i in 1:8]
     D3 = [γ[i]*γ̂[i]+γ[i]+γ̂[i] for i in 1:8]
-    (F=[D1;D2;D3],
-     variables=[x, a, y, b, x̂, â, ŷ, b̂; γ; γ̂],
-     parameters=[δ; δ̂],
+    (F=[D1; D2; D3],
+     variables=vcat([x, a, y, b, x̂, â, ŷ, b̂], γ, γ̂),
+     parameters=vcat(δ, δ̂),
      xayb=[x, a, y, b, x̂, â, ŷ, b̂],
      γ=γ, γ̂=γ̂, δ=δ, δ̂=δ̂)
 end
